@@ -1,0 +1,105 @@
+{
+ "format": "maintenance-office",
+ "version": 1,
+ "revision": 0,
+ "createdAt": "2026-11-28T20:07:57.355Z",
+ "savedAt": "2026-11-28T20:07:57.355Z",
+ "seq": {},
+ "lists": {
+  "regions": [
+   {
+    "id": "r-riyadh",
+    "name": "الرياض",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   }
+  ],
+  "branches": [],
+  "brands": [],
+  "categories": [
+   {
+    "id": "c-cooling",
+    "name": "التبريد",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-ac",
+    "name": "التكييف",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-electric",
+    "name": "الكهرباء",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-plumbing",
+    "name": "السباكة",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-kitchen",
+    "name": "معدات المطبخ",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   }
+  ],
+  "equipment": [],
+  "vendors": [],
+  "owners": [],
+  "waiting": [
+   {
+    "id": "w-approval",
+    "name": "موافقة",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-quote",
+    "name": "عرض سعر",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-parts",
+    "name": "قطع غيار",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-branch",
+    "name": "تأكيد الفرع",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-other",
+    "name": "أخرى",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   }
+  ]
+ },
+ "tickets": [],
+ "history": []
+}

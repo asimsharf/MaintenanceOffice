@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مكتب الصيانة</title>
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>مكتب الصيانة</h1>
+    <p class="clock" aria-live="off"><span id="clockDate"></span> · <b id="clockTime"></b> <small>بتوقيت الرياض</small></p>
+  </div>
+  <div class="storage" id="storage" role="status"></div>
+  <button type="button" class="btn primary big" id="newTicket">＋ تسجيل بلاغ</button>
+</header>
+<nav class="tabs" aria-label="الشاشات">
+  <a href="#today" data-screen="today">متابعة اليوم</a>
+  <a href="#form" data-screen="form" id="tabForm">تسجيل / تعديل بلاغ</a>
+  <a href="#log" data-screen="log">سجل البلاغات</a>
+  <a href="#lists" data-screen="lists">القوائم المرجعية</a>
+  <a href="#report" data-screen="report">التقرير الأسبوعي</a>
+</nav>
+<div id="banner" class="banner" hidden></div>
+<div id="savedBar" class="saved" hidden role="status"></div>
+
+<main>
+  <!-- الترحيب / ربط المجلد -->
+  <section id="welcome" class="panel welcome" hidden>
+    <h2>ابدأ باختيار مجلد الحفظ</h2>
+    <p>يحفظ التطبيق البلاغات والصور في مجلد على هذا الجهاز. اختر مجلد <b>data</b> الموجود بجانب ملف Index.html، ثم اسمح للمتصفح بالقراءة والكتابة.</p>
+    <ol>
+      <li>اضغط «اختيار مجلد الحفظ».</li>
+      <li>انتقل إلى المجلد الذي فككت فيه التطبيق، واختر مجلد <b>data</b>.</li>
+      <li>عند سؤال المتصفح عن الإذن اختر «السماح» أو «تعديل الملفات». إن ظهر خيار «السماح في كل زيارة» فاختره.</li>
+    </ol>
+    <p class="actions"><button type="button" class="btn primary big" data-act="pick">اختيار مجلد الحفظ</button>
+      <button type="button" class="btn" data-act="demo">تجربة ببيانات توضيحية (لا تُحفظ)</button></p>
+    <p class="muted" id="welcomeNote"></p>
+  </section>
+
+  <!-- ١. متابعة اليوم -->
+  <section id="screen-today" class="screen" hidden>
+    <div class="head"><h2>متابعة اليوم</h2><p class="muted" id="todayNote"></p></div>
+    <div class="cards" id="todayCards" role="group" aria-label="تصفية المتابعة"></div>
+    <section class="panel"><h3 id="todayTitle">البلاغات المفتوحة</h3><div id="todayTable"></div></section>
+  </section>
+
+  <!-- ٢. تسجيل وتعديل البلاغ -->
+  <section id="screen-form" class="screen" hidden>
+    <form id="ticketForm" novalidate autocomplete="off">
+      <div class="head"><h2 id="formTitle">تسجيل بلاغ جديد</h2><p class="muted" id="formMeta"></p></div>
+      <p id="formAlert" class="alert" role="alert" hidden></p>
+
+      <fieldset class="panel">
+        <legend>١. بيانات البلاغ</legend>
+        <div class="grid">
+          <div class="field"><label for="f-regionId">المنطقة <i class="req">*</i></label><div class="combo" data-field="regionId"><input id="f-regionId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="ابحث أو اختر"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-regionId"></p></div>
+          <div class="field"><label for="f-branchId">الفرع <i class="req">*</i></label><div class="combo" data-field="branchId"><input id="f-branchId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="ابحث باسم الفرع"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-branchId"></p></div>
+          <div class="field"><label for="f-brandId">العلامة التجارية</label><div class="combo" data-field="brandId"><input id="f-brandId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="تُملأ من بيانات الفرع إن وُجدت"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-brandId"></p></div>
+          <div class="field"><label for="f-reportedAt">وقت ورود البلاغ على واتساب <i class="req">*</i></label><input id="f-reportedAt" name="reportedAt" type="datetime-local"><p class="hint">بتوقيت الرياض. عدّله إذا وصلت الرسالة قبل ساعات أو أيام.</p><p class="err" id="e-reportedAt"></p></div>
+          <div class="field"><label for="f-reporter">مُرسل البلاغ</label><input id="f-reporter" name="reporter" type="text" maxlength="300" placeholder="الاسم أو رقم الجوال"><p class="err" id="e-reporter"></p></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="panel">
+        <legend>٢. العطل</legend>
+        <div class="grid">
+          <div class="field"><label for="f-categoryId">تصنيف المعدة</label><div class="combo" data-field="categoryId"><input id="f-categoryId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="التبريد، التكييف…"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-categoryId"></p></div>
+          <div class="field"><label for="f-equipmentId">المعدة <i class="req">*</i></label><div class="combo" data-field="equipmentId"><input id="f-equipmentId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="ابحث باسم المعدة"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-equipmentId"></p></div>
+          <div class="field"><label for="f-assetNo">رقم المعدة</label><input id="f-assetNo" name="assetNo" type="text" maxlength="300" placeholder="إن توفر"><p class="err" id="e-assetNo"></p></div>
+          <div class="field span2"><label for="f-description">وصف العطل <i class="req">*</i></label><textarea id="f-description" name="description" rows="3" maxlength="4000" placeholder="الصق أو اكتب نص رسالة واتساب"></textarea><p class="err" id="e-description"></p></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="panel">
+        <legend>٣. المتابعة</legend>
+        <div class="grid">
+          <div class="field"><label for="f-priority">الأولوية</label><div class="combo" data-field="priority"><input id="f-priority" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-priority"></p></div>
+          <div class="field"><label for="f-status">الحالة</label><div class="combo" data-field="status"><input id="f-status" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-status"></p></div>
+          <div class="field" id="waitingField" hidden><label for="f-waitingId">سبب الانتظار <i class="req">*</i></label><div class="combo" data-field="waitingId"><input id="f-waitingId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="موافقة، قطع غيار…"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-waitingId"></p></div>
+        </div>
+        <details id="d-follow">
+          <summary>المسؤول والإجراء القادم وموعد المتابعة</summary>
+          <div class="grid">
+            <div class="field"><label for="f-ownerId">المسؤول</label><div class="combo" data-field="ownerId"><input id="f-ownerId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="من يتابع البلاغ"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-ownerId"></p></div>
+            <div class="field"><label for="f-vendorId">جهة الصيانة</label><div class="combo" data-field="vendorId"><input id="f-vendorId" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="المورد أو الفني"><ul class="combo-list" role="listbox" hidden></ul></div><p class="err" id="e-vendorId"></p></div>
+            <div class="field"><label for="f-nextAction">الإجراء القادم</label><input id="f-nextAction" name="nextAction" type="text" maxlength="300" placeholder="مثال: تأكيد زيارة الفني"><p class="err" id="e-nextAction"></p></div>
+            <div class="field"><label for="f-dueAt">موعد المتابعة</label><input id="f-dueAt" name="dueAt" type="datetime-local"><p class="hint">التاريخ والساعة بتوقيت الرياض.</p><p class="err" id="e-dueAt"></p></div>
+          </div>
+        </details>
+      </fieldset>
+
+      <fieldset class="panel">
+        <details id="d-close">
+          <summary>٤. الإغلاق: الإجراء المنفّذ والتكلفة ووقت الإغلاق</summary>
+          <div class="grid">
+            <div class="field span2"><label for="f-actionTaken">الإجراء المنفّذ</label><textarea id="f-actionTaken" name="actionTaken" rows="2" maxlength="4000"></textarea><p class="err" id="e-actionTaken"></p></div>
+            <div class="field"><label for="f-cost">تكلفة الصيانة (ريال)</label><input id="f-cost" name="cost" type="text" inputmode="decimal" placeholder="اتركه فارغًا إذا لم تُعرف التكلفة"><p class="hint" id="costHint">فارغ = غير مسجلة · 0 = بلا تكلفة</p><p class="err" id="e-cost"></p></div>
+            <div class="field"><label for="f-closedAt">تاريخ ووقت الإغلاق</label><input id="f-closedAt" name="closedAt" type="datetime-local" disabled><p class="hint">يُسجل تلقائيًا عند اختيار «تم الإنجاز» أو «ملغي»، ويمكن تعديله.</p><p class="err" id="e-closedAt"></p></div>
+          </div>
+        </details>
+      </fieldset>
+
+      <fieldset class="panel">
+        <details id="d-files">
+          <summary>٥. المرفقات والملاحظات <span id="filesCount" class="muted"></span></summary>
+          <div class="grid">
+            <div class="field span2">
+              <label for="f-files">صور العطل</label>
+              <input id="f-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+              <p class="hint">JPG أو PNG أو WEBP أو GIF، حتى 10 ميغابايت للصورة. تُحفظ داخل data/uploads.</p>
+              <p class="err" id="e-attachments"></p>
+              <div class="thumbs" id="formThumbs"></div>
+            </div>
+            <div class="field span2"><label for="f-notes">ملاحظات داخلية</label><textarea id="f-notes" name="notes" rows="2" maxlength="4000"></textarea><p class="err" id="e-notes"></p></div>
+          </div>
+        </details>
+      </fieldset>
+
+      <div class="formbar">
+        <button type="submit" class="btn primary big" value="save" id="btnSave">حفظ البلاغ</button>
+        <button type="submit" class="btn big" value="save-add" id="btnSaveAdd">حفظ وإضافة بلاغ آخر</button>
+        <button type="button" class="btn ghost" id="btnCancel">إلغاء</button>
+        <span class="muted small">Ctrl + Enter للحفظ</span>
+      </div>
+    </form>
+  </section>
+
+  <!-- ٣. سجل البلاغات -->
+  <section id="screen-log" class="screen" hidden>
+    <div class="head"><h2>سجل البلاغات</h2><p class="muted" id="logCount"></p></div>
+    <section class="panel filters" id="logFilters">
+      <label class="wide">بحث<input type="search" id="q-text" placeholder="رقم البلاغ، الفرع، المعدة، الوصف"></label>
+      <label>المنطقة<select id="q-regionId"></select></label>
+      <label>الفرع<select id="q-branchId"></select></label>
+      <label>العلامة<select id="q-brandId"></select></label>
+      <label>الحالة<select id="q-status"></select></label>
+      <label>الأولوية<select id="q-priority"></select></label>
+      <label>التصنيف<select id="q-categoryId"></select></label>
+      <label>من تاريخ الورود<input type="date" id="q-from"></label>
+      <label>إلى تاريخ الورود<input type="date" id="q-to"></label>
+      <div class="actions"><button type="button" class="btn" id="logReset">مسح الفلاتر</button><button type="button" class="btn primary" id="logExport">تصدير Excel</button></div>
+    </section>
+    <section class="panel"><div id="logTable"></div></section>
+  </section>
+
+  <!-- ٤. القوائم المرجعية -->
+  <section id="screen-lists" class="screen" hidden>
+    <div class="head"><h2>القوائم المرجعية</h2><p class="muted">الخيار المعطّل يبقى ظاهرًا في البلاغات القديمة ويختفي من اختيارات البلاغات الجديدة.</p></div>
+    <div class="lists-layout">
+      <nav class="kinds" id="listKinds" aria-label="القوائم"></nav>
+      <section class="panel" id="listPanel"></section>
+    </div>
+  </section>
+
+  <!-- ٥. التقرير الأسبوعي -->
+  <section id="screen-report" class="screen" hidden>
+    <div class="head no-print"><h2>التقرير الأسبوعي</h2></div>
+    <section class="panel filters no-print">
+      <label>بداية الفترة<input type="date" id="r-start"></label>
+      <label>نهاية الفترة<input type="date" id="r-end"></label>
+      <label>المنطقة<select id="r-regionId"></select></label>
+      <label>الفرع<select id="r-branchId"></select></label>
+      <div class="actions"><button type="button" class="btn" id="r-week">آخر ٧ أيام</button><button type="button" class="btn primary" id="r-print">طباعة / حفظ PDF</button><button type="button" class="btn" id="r-export">تصدير تقرير Excel</button></div>
+    </section>
+    <article id="reportBody" class="report"></article>
+  </section>
+</main>
+
+<dialog id="details" aria-labelledby="detailsTitle">
+  <div class="dlg-head"><h2 id="detailsTitle"></h2><button type="button" class="btn ghost" data-close aria-label="إغلاق">✕</button></div>
+  <div id="detailsBody"></div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app/core.js"></script>
+<script src="app/app.js"></script>
+</body>
+</html>

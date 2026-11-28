@@ -1,0 +1,308 @@
+{
+ "format": "maintenance-office",
+ "version": 1,
+ "revision": 26,
+ "createdAt": "2026-11-28T20:07:57.355Z",
+ "savedAt": "2026-11-28T20:16:05.248Z",
+ "seq": {},
+ "lists": {
+  "regions": [
+   {
+    "id": "r-riyadh",
+    "name": "الرياض",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "re-8bb782ad",
+    "name": "Test",
+    "active": true,
+    "createdAt": "2026-11-28T20:10:18.241Z",
+    "updatedAt": "2026-11-28T20:10:18.241Z"
+   },
+   {
+    "id": "re-96a83da3",
+    "name": "TestTest",
+    "active": true,
+    "createdAt": "2026-11-28T20:10:24.788Z",
+    "updatedAt": "2026-11-28T20:10:24.788Z"
+   },
+   {
+    "id": "re-b8637a31",
+    "name": "ProjectsLikeMe",
+    "active": true,
+    "createdAt": "2026-11-28T20:10:33.203Z",
+    "updatedAt": "2026-11-28T20:10:33.203Z"
+   },
+   {
+    "id": "re-5cef067e",
+    "name": "structerNode",
+    "active": true,
+    "createdAt": "2026-11-28T20:10:38.491Z",
+    "updatedAt": "2026-11-28T20:10:38.491Z"
+   },
+   {
+    "id": "re-0cf7666e",
+    "name": "ProjectNameProjectLikeMe",
+    "active": true,
+    "createdAt": "2026-11-28T20:10:52.784Z",
+    "updatedAt": "2026-11-28T20:10:52.784Z"
+   },
+   {
+    "id": "re-0c230c6c",
+    "name": "NodeJsModelLike",
+    "active": true,
+    "createdAt": "2026-11-28T20:11:03.239Z",
+    "updatedAt": "2026-11-28T20:11:03.239Z"
+   },
+   {
+    "id": "re-8979f886",
+    "name": "ProjectNodeLikeMeSomeOne",
+    "active": true,
+    "createdAt": "2026-11-28T20:16:05.248Z",
+    "updatedAt": "2026-11-28T20:16:05.248Z"
+   }
+  ],
+  "branches": [
+   {
+    "id": "br-847b8969",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:30.560Z",
+    "regionId": "r-riyadh",
+    "brandId": "br-713f7212",
+    "updatedAt": "2026-11-28T20:13:30.560Z"
+   },
+   {
+    "id": "br-1b36649d",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:38.030Z",
+    "regionId": "re-0c230c6c",
+    "brandId": "br-713f7212",
+    "updatedAt": "2026-11-28T20:13:38.030Z"
+   }
+  ],
+  "brands": [
+   {
+    "id": "br-713f7212",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:00.276Z",
+    "updatedAt": "2026-11-28T20:13:00.276Z"
+   }
+  ],
+  "categories": [
+   {
+    "id": "c-cooling",
+    "name": "التبريد",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-ac",
+    "name": "التكييف",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-electric",
+    "name": "الكهرباء",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-plumbing",
+    "name": "السباكة",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "c-kitchen",
+    "name": "معدات المطبخ",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z"
+   },
+   {
+    "id": "ca-08ca779b",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:03.978Z",
+    "updatedAt": "2026-11-28T20:13:03.978Z"
+   }
+  ],
+  "equipment": [
+   {
+    "id": "eq-58ec7582",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:07.773Z",
+    "categoryId": null,
+    "updatedAt": "2026-11-28T20:13:07.773Z"
+   },
+   {
+    "id": "eq-477656a8",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:08.972Z",
+    "categoryId": "c-ac",
+    "updatedAt": "2026-11-28T20:14:08.972Z"
+   },
+   {
+    "id": "eq-505c45e2",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:12.956Z",
+    "categoryId": "c-plumbing",
+    "updatedAt": "2026-11-28T20:14:12.956Z"
+   },
+   {
+    "id": "eq-26f40416",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:22.093Z",
+    "categoryId": "ca-08ca779b",
+    "updatedAt": "2026-11-28T20:14:22.093Z"
+   },
+   {
+    "id": "eq-b2d33006",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:27.396Z",
+    "categoryId": "c-kitchen",
+    "updatedAt": "2026-11-28T20:14:27.396Z"
+   },
+   {
+    "id": "eq-d42515fa",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:32.005Z",
+    "categoryId": "c-electric",
+    "updatedAt": "2026-11-28T20:14:32.005Z"
+   },
+   {
+    "id": "eq-141b5055",
+    "name": "test-test",
+    "active": true,
+    "createdAt": "2026-11-28T20:14:52.267Z",
+    "categoryId": "ca-08ca779b",
+    "updatedAt": "2026-11-28T20:14:52.267Z"
+   },
+   {
+    "id": "eq-3b692006",
+    "name": "test-test",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:00.292Z",
+    "categoryId": "c-kitchen",
+    "updatedAt": "2026-11-28T20:15:00.292Z"
+   },
+   {
+    "id": "eq-69fb6487",
+    "name": "test-test",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:08.348Z",
+    "categoryId": "c-electric",
+    "updatedAt": "2026-11-28T20:15:08.348Z"
+   },
+   {
+    "id": "eq-e7ae4f03",
+    "name": "test-test",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:15.740Z",
+    "categoryId": "c-ac",
+    "updatedAt": "2026-11-28T20:15:15.740Z"
+   },
+   {
+    "id": "eq-6d89b0b0",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:20.059Z",
+    "categoryId": "c-cooling",
+    "updatedAt": "2026-11-28T20:15:20.059Z"
+   },
+   {
+    "id": "eq-1cbaa1c7",
+    "name": "test tset",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:27.083Z",
+    "categoryId": "c-ac",
+    "updatedAt": "2026-11-28T20:15:27.083Z"
+   }
+  ],
+  "vendors": [
+   {
+    "id": "ve-a144d727",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:15.997Z",
+    "updatedAt": "2026-11-28T20:13:15.997Z"
+   },
+   {
+    "id": "ve-d35134b8",
+    "name": "asdf",
+    "active": true,
+    "createdAt": "2026-11-28T20:15:45.307Z",
+    "updatedAt": "2026-11-28T20:15:45.307Z"
+   }
+  ],
+  "owners": [
+   {
+    "id": "ow-678e3a48",
+    "name": "test",
+    "active": true,
+    "createdAt": "2026-11-28T20:13:20.573Z",
+    "updatedAt": "2026-11-28T20:13:20.573Z"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "w-approval",
+    "name": "موافقة",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-quote",
+    "name": "عرض سعر",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-parts",
+    "name": "قطع غيار",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-branch",
+    "name": "تأكيد الفرع",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   },
+   {
+    "id": "w-other",
+    "name": "أخرى",
+    "active": true,
+    "createdAt": "2026-11-28T20:07:57.355Z",
+    "updatedAt": "2026-11-28T20:07:57.355Z",
+    "system": true
+   }
+  ]
+ },
+ "tickets": [],
+ "history": []
+}
