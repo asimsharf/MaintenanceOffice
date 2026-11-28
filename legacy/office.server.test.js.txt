@@ -1,0 +1,499 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import ExcelJS from 'exceljs';
+import { createApp } from '../src/server.js';
+import { createStore } from '../src/store.js';
+import { buildReport, createTicket, updateTicket } from '../src/domain.js';
+import { riyadhDateTime } from '../src/time.js';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'maint-'));
+}
+
+async function boot(dir = tempDir()) {
+  const store = createStore(dir);
+  const app = createApp({ store, demo: false });
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return {
+    dir,
+    store,
+    base,
+    async close() {
+      await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    },
+  };
+}
+
+async function json(base, url, options = {}) {
+  const response = await fetch(base + url, {
+    ...options,
+    headers: { 'content-type': 'application/json', ...(options.headers || {}) },
+  });
+  const body = await response.json().catch(() => ({}));
+  return { status: response.status, body };
+}
+
+test('ينشئ ملفًا فارغًا عند أول تشغيل ويرفض الكتابة إذا كان الملف تالفًا', async () => {
+  const dir = tempDir();
+  const store = createStore(dir);
+  const created = await store.read();
+  assert.equal(created.version, 1);
+  assert.deepEqual(created.tickets, []);
+  assert.ok(fs.existsSync(path.join(dir, 'maintenance.json')));
+
+  fs.writeFileSync(path.join(dir, 'maintenance.json'), '{ ليس json', 'utf8');
+  const broken = createStore(dir);
+  await assert.rejects(() => broken.read(), /تالف/);
+  await assert.rejects(() => broken.update(() => ({ version: 1, tickets: [{ id: 'x' }] })), /تالف/);
+  assert.match(fs.readFileSync(path.join(dir, 'maintenance.json'), 'utf8'), /ليس json/);
+});
+
+test('ترتّب الكتابة المتزامنة ولا تُسقط بلاغًا', async () => {
+  const store = createStore(tempDir());
+  await store.read();
+  await Promise.all([
+    store.update((data) => {
+      data.tickets.push({ id: 'A' });
+      return data;
+    }),
+    store.update((data) => {
+      data.tickets.push({ id: 'B' });
+      return data;
+    }),
+  ]);
+  const ids = (await store.read()).tickets.map((ticket) => ticket.id).sort();
+  assert.deepEqual(ids, ['A', 'B']);
+});
+
+test('يفشل الحفظ مع تنظيف الصورة ويبقي آخر بيانات سليمة', async () => {
+  const ctx = await boot();
+  try {
+    const region = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'الرياض' }),
+    });
+    const branch = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'النرجس', regionId: region.body.item.id }),
+    });
+    const category = (await json(ctx.base, '/api/bootstrap')).body.lists.categories[0];
+    const equipment = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'ثلاجة', categoryId: category.id }),
+    });
+    const form = new FormData();
+    form.set('regionId', region.body.item.id);
+    form.set('branchId', branch.body.item.id);
+    form.set('reportedAtLocal', '2026-11-20T09:30');
+    form.set('categoryId', category.id);
+    form.set('equipmentId', equipment.body.item.id);
+    form.set('description', 'بلاغ سليم');
+    form.set('idempotencyKey', 'ok-1');
+    const saved = await fetch(ctx.base + '/api/tickets', { method: 'POST', body: form });
+    assert.equal(saved.status, 201);
+    ctx.store.failNextWrites(1);
+    const bad = new FormData();
+    bad.set('regionId', region.body.item.id);
+    bad.set('branchId', branch.body.item.id);
+    bad.set('reportedAtLocal', '2026-11-21T09:30');
+    bad.set('categoryId', category.id);
+    bad.set('equipmentId', equipment.body.item.id);
+    bad.set('description', 'لن يُحفظ');
+    bad.set('idempotencyKey', 'bad-1');
+    bad.append('photos', new Blob([PNG], { type: 'image/png' }), 'fault.png');
+    const failed = await fetch(ctx.base + '/api/tickets', { method: 'POST', body: bad });
+    assert.equal(failed.status, 500);
+    const body = await failed.json();
+    assert.match(body.error, /فشل/);
+    const after = await ctx.store.read();
+    assert.equal(after.tickets.length, 1);
+    assert.equal(after.tickets[0].description, 'بلاغ سليم');
+    const uploads = path.join(ctx.dir, 'uploads');
+    const leftover = fs.existsSync(uploads) ? fs.readdirSync(uploads) : [];
+    assert.deepEqual(leftover, []);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('يسجّل بلاغًا بصورة ثم يُبقي البلاغ والصورة والسجل بعد إعادة الفتح', async () => {
+  const dir = tempDir();
+  const first = await boot(dir);
+  let ticketId = '';
+  try {
+    const region = await json(first.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'الرياض' }),
+    });
+    const branch = await json(first.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'الازدهار', regionId: region.body.item.id }),
+    });
+    const category = (await json(first.base, '/api/bootstrap')).body.lists.categories.find((item) => item.name === 'التبريد');
+    const equipment = await json(first.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'وحدة تبريد', categoryId: category.id }),
+    });
+    const form = new FormData();
+    form.set('regionId', region.body.item.id);
+    form.set('branchId', branch.body.item.id);
+    form.set('reportedAtLocal', '2026-11-20T08:15');
+    form.set('categoryId', category.id);
+    form.set('equipmentId', equipment.body.item.id);
+    form.set('description', 'ارتفاع حرارة الوحدة');
+    form.set('idempotencyKey', 'ticket-image');
+    form.append('photos', new Blob([PNG], { type: 'image/png' }), 'unit.png');
+    const created = await fetch(first.base + '/api/tickets', { method: 'POST', body: form });
+    const createdBody = await created.json();
+    assert.equal(created.status, 201);
+    ticketId = createdBody.ticket.id;
+    assert.match(ticketId, /^M-\d+$/);
+    assert.equal(createdBody.ticket.attachments.length, 1);
+    const image = await fetch(first.base + createdBody.ticket.attachments[0].url);
+    assert.equal(image.status, 200);
+    assert.equal(Buffer.compare(Buffer.from(await image.arrayBuffer()), PNG), 0);
+    const scheduled = await json(first.base, `/api/tickets/${ticketId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'مجدول', followUpAtLocal: '2026-11-21T10:00', nextAction: 'زيارة الفني' }),
+    });
+    assert.equal(scheduled.status, 200);
+    const closed = await json(first.base, `/api/tickets/${ticketId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'تم الإنجاز', actionTaken: 'استبدال الحساس', cost: 0 }),
+    });
+    assert.equal(closed.status, 200);
+    assert.equal(closed.body.ticket.cost, 0);
+    assert.ok(closed.body.ticket.closedAt);
+  } finally {
+    await first.close();
+  }
+
+  const second = await boot(dir);
+  try {
+    const loaded = await json(second.base, `/api/tickets/${ticketId}`);
+    assert.equal(loaded.status, 200);
+    assert.equal(loaded.body.ticket.description, 'ارتفاع حرارة الوحدة');
+    assert.equal(loaded.body.ticket.status, 'تم الإنجاز');
+    assert.equal(loaded.body.ticket.cost, 0);
+    assert.equal(loaded.body.ticket.attachments.length, 1);
+    const history = loaded.body.ticket.history.map((entry) => entry.to);
+    assert.deepEqual(history, ['جديد', 'مجدول', 'تم الإنجاز']);
+    const image = await fetch(second.base + loaded.body.ticket.attachments[0].url);
+    assert.equal(image.status, 200);
+    const report = await json(second.base, '/api/report?from=2026-11-20&to=2026-11-26');
+    assert.equal(report.body.summary.newCount, 1);
+    assert.equal(report.body.summary.completedCount, 1);
+    assert.equal(report.body.summary.recordedCost, 0);
+    assert.equal(report.body.summary.missingCostCount, 0);
+  } finally {
+    await second.close();
+  }
+});
+
+test('يمنع تكرار الحفظ ويرفض الملف غير المقبول ويميز التكلفة الفارغة', async () => {
+  const ctx = await boot();
+  try {
+    const region = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'جدة' }),
+    });
+    const branch = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'الشاطئ', regionId: region.body.item.id }),
+    });
+    const category = (await json(ctx.base, '/api/bootstrap')).body.lists.categories[0];
+    const equipment = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'مكيف', categoryId: category.id }),
+    });
+    const duplicate = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: '  الشاطئ ', regionId: region.body.item.id }),
+    });
+    assert.equal(duplicate.status, 400);
+    const fields = {
+      regionId: region.body.item.id,
+      branchId: branch.body.item.id,
+      categoryId: category.id,
+      equipmentId: equipment.body.item.id,
+      description: 'ضعف التبريد',
+      reportedAtLocal: '2026-11-22T12:00',
+    };
+    const [first, second] = await Promise.all([
+      json(ctx.base, '/api/tickets', { method: 'POST', body: JSON.stringify({ ...fields, idempotencyKey: 'same' }) }),
+      json(ctx.base, '/api/tickets', { method: 'POST', body: JSON.stringify({ ...fields, idempotencyKey: 'same' }) }),
+    ]);
+    assert.equal(first.body.ticket.id, second.body.ticket.id);
+    assert.equal((await ctx.store.read()).tickets.length, 1);
+    assert.equal(first.body.ticket.status, 'جديد');
+    assert.equal(first.body.ticket.priority, 'عادية');
+    assert.equal(first.body.ticket.cost, null);
+
+    const rejected = new FormData();
+    Object.entries(fields).forEach(([key, value]) => rejected.set(key, value));
+    rejected.set('idempotencyKey', 'bad-file');
+    rejected.set('description', 'مرفق مرفوض');
+    rejected.append('photos', new Blob(['hello'], { type: 'text/plain' }), 'note.txt');
+    const denied = await fetch(ctx.base + '/api/tickets', { method: 'POST', body: rejected });
+    assert.equal(denied.status, 400);
+    assert.match((await denied.json()).error, /صورة/);
+    assert.equal((await ctx.store.read()).tickets.length, 1);
+
+    const zero = await json(ctx.base, `/api/tickets/${first.body.ticket.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'تم الإنجاز', cost: 0 }),
+    });
+    assert.equal(zero.body.ticket.cost, 0);
+    const blank = await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({ ...fields, description: 'بدون تكلفة', idempotencyKey: 'no-cost', status: 'تم الإنجاز' }),
+    });
+    assert.equal(blank.body.ticket.cost, null);
+    assert.notEqual(blank.body.ticket.cost, 0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('يحسب الرصيد مع إعادة الفتح والإلغاء حسب سجل الحالة', async () => {
+  const data = {
+    version: 1,
+    tickets: [],
+    history: [],
+    idempotency: [],
+    counters: { ticket: 0 },
+    lists: {
+      regions: [{ id: 'r1', name: 'الرياض', active: true }],
+      branches: [{ id: 'b1', name: 'الملقا', active: true, regionId: 'r1' }],
+      brands: [],
+      categories: [{ id: 'c1', name: 'التبريد', active: true }],
+      equipment: [{ id: 'e1', name: 'ثلاجة عرض', active: true, categoryId: 'c1' }],
+      vendors: [],
+      owners: [],
+    },
+  };
+  const base = {
+    regionId: 'r1',
+    branchId: 'b1',
+    categoryId: 'c1',
+    equipmentId: 'e1',
+    description: 'عطل',
+    reportedAt: '2026-11-01T06:00:00.000Z',
+  };
+  createTicket(data, { ...base, description: 'أُغلق ثم أُعيد' }, '2026-11-01T07:00:00.000Z');
+  const reopened = data.tickets[0];
+  updateTicket(data, reopened.id, { status: 'تم الإنجاز', cost: 150 }, '2026-11-02T07:00:00.000Z');
+  updateTicket(data, reopened.id, { status: 'قيد التنفيذ' }, '2026-11-05T07:00:00.000Z');
+  updateTicket(data, reopened.id, { status: 'تم الإنجاز', cost: null }, '2026-11-06T07:00:00.000Z');
+  createTicket(data, { ...base, description: 'ملغي', reportedAt: '2026-11-03T06:00:00.000Z' }, '2026-11-03T07:00:00.000Z');
+  const cancelled = data.tickets[1];
+  updateTicket(data, cancelled.id, { status: 'ملغي', cost: 0 }, '2026-11-03T09:00:00.000Z');
+  createTicket(data, { ...base, description: 'قبل الفترة', reportedAt: '2026-10-20T06:00:00.000Z' }, '2026-10-20T07:00:00.000Z');
+  const older = data.tickets[2];
+  updateTicket(data, older.id, { status: 'تم الإنجاز', cost: 10 }, '2026-10-21T07:00:00.000Z');
+  updateTicket(data, older.id, { status: 'جديد' }, '2026-11-04T07:00:00.000Z');
+
+  const report = buildReport(data, { from: '2026-11-01', to: '2026-11-07', now: '2026-11-28T10:00:00.000Z' });
+  assert.equal(report.summary.openingCount, 0);
+  assert.equal(report.summary.newCount, 2);
+  assert.equal(report.summary.completedCount, 1);
+  assert.equal(report.summary.cancelledCount, 1);
+  assert.equal(report.summary.reopenedCount, 2);
+  assert.equal(report.summary.endingCount, 1);
+  assert.equal(report.summary.recordedCost, 0);
+  assert.equal(report.summary.missingCostCount, 1);
+  assert.equal(report.summary.currentLabel, 'حسب الوضع الحالي');
+});
+
+test('يعطّل الخيار دون إخفائه عن البلاغ القديم ويمنعه في بلاغ جديد', async () => {
+  const ctx = await boot();
+  try {
+    const region = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'الدمام' }),
+    });
+    const branch = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'الفيصلية', regionId: region.body.item.id }),
+    });
+    const category = (await json(ctx.base, '/api/bootstrap')).body.lists.categories[0];
+    const equipment = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'فرن', categoryId: category.id }),
+    });
+    const ticket = await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId: region.body.item.id,
+        branchId: branch.body.item.id,
+        categoryId: category.id,
+        equipmentId: equipment.body.item.id,
+        description: 'لا يسخن',
+        reportedAtLocal: '2026-11-18T11:00',
+        idempotencyKey: 'old-branch',
+      }),
+    });
+    const disabled = await json(ctx.base, `/api/lists/${branch.body.item.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active: false }),
+    });
+    assert.equal(disabled.status, 200);
+    const options = await json(ctx.base, `/api/options?ticketId=${ticket.body.ticket.id}`);
+    assert.ok(options.body.branches.some((item) => item.id === branch.body.item.id));
+    const freshOptions = await json(ctx.base, '/api/options');
+    assert.equal(freshOptions.body.branches.some((item) => item.id === branch.body.item.id), false);
+    const rejected = await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId: region.body.item.id,
+        branchId: branch.body.item.id,
+        categoryId: category.id,
+        equipmentId: equipment.body.item.id,
+        description: 'بلاغ جديد على فرع معطّل',
+        reportedAtLocal: '2026-11-19T11:00',
+        idempotencyKey: 'new-disabled',
+      }),
+    });
+    assert.equal(rejected.status, 400);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('يصدّر Excel بعناوين عربية وتواريخ وتكاليف قابلة للحساب', async () => {
+  const ctx = await boot();
+  try {
+    const region = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'الرياض' }),
+    });
+    const branch = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'الياسمين', regionId: region.body.item.id }),
+    });
+    const category = (await json(ctx.base, '/api/bootstrap')).body.lists.categories[0];
+    const equipment = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'مكيف', categoryId: category.id }),
+    });
+    await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId: region.body.item.id,
+        branchId: branch.body.item.id,
+        categoryId: category.id,
+        equipmentId: equipment.body.item.id,
+        description: 'بحاجة لتنظيف',
+        reportedAtLocal: '2026-11-24T16:45',
+        status: 'تم الإنجاز',
+        cost: 2400.5,
+        idempotencyKey: 'excel-1',
+      }),
+    });
+    await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId: region.body.item.id,
+        branchId: branch.body.item.id,
+        categoryId: category.id,
+        equipmentId: equipment.body.item.id,
+        description: 'تكلفة غير مدخلة',
+        reportedAtLocal: '2026-11-25T09:00',
+        status: 'تم الإنجاز',
+        idempotencyKey: 'excel-2',
+      }),
+    });
+    const response = await fetch(ctx.base + '/api/export/tickets.xlsx?from=2026-11-24&to=2026-11-25');
+    assert.equal(response.status, 200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Buffer.from(await response.arrayBuffer()));
+    const sheet = workbook.getWorksheet('البلاغات');
+    assert.equal(sheet.getRow(1).getCell(1).value, 'رقم البلاغ');
+    assert.equal(sheet.getRow(2).getCell(5).value instanceof Date, true);
+    const reported = riyadhDateTime(sheet.getRow(2).getCell(5).value);
+    assert.match(reported, /2026-11-2[45] 16:45|2026-11-24 16:45/);
+    const costHeader = sheet.getRow(1).values.filter(Boolean);
+    const costIndex = costHeader.indexOf('التكلفة (ريال)');
+    assert.ok(costIndex > 0);
+    const costs = [sheet.getRow(2).getCell(costIndex).value, sheet.getRow(3).getCell(costIndex).value];
+    assert.ok(costs.includes(2400.5));
+    assert.ok(costs.includes(null) || costs.includes(undefined) || costs.includes(''));
+    assert.equal(costs.includes(0), false);
+
+    const reportFile = await fetch(ctx.base + '/api/export/report.xlsx?from=2026-11-24&to=2026-11-25');
+    const reportBook = new ExcelJS.Workbook();
+    await reportBook.xlsx.load(Buffer.from(await reportFile.arrayBuffer()));
+    assert.ok(reportBook.getWorksheet('الملخص'));
+    assert.ok(reportBook.getWorksheet('البلاغات'));
+    assert.match(String(reportBook.getWorksheet('الملخص').getRow(2).getCell(1).value), /الرياض|الفترة|من/);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('يستعيد النسخة الاحتياطية للبيانات والصور كما كانت', async () => {
+  const ctx = await boot();
+  try {
+    const region = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'region', name: 'الرياض' }),
+    });
+    const branch = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'branch', name: 'حطين', regionId: region.body.item.id }),
+    });
+    const category = (await json(ctx.base, '/api/bootstrap')).body.lists.categories[0];
+    const equipment = await json(ctx.base, '/api/lists', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'equipment', name: 'مضخة', categoryId: category.id }),
+    });
+    const form = new FormData();
+    form.set('regionId', region.body.item.id);
+    form.set('branchId', branch.body.item.id);
+    form.set('categoryId', category.id);
+    form.set('equipmentId', equipment.body.item.id);
+    form.set('description', 'انخفاض الضغط');
+    form.set('reportedAtLocal', '2026-11-18T07:40');
+    form.set('idempotencyKey', 'backup');
+    form.append('photos', new Blob([PNG], { type: 'image/png' }), 'pump.png');
+    const created = await (await fetch(ctx.base + '/api/tickets', { method: 'POST', body: form })).json();
+    const backup = tempDir();
+    fs.cpSync(ctx.dir, backup, { recursive: true });
+    await json(ctx.base, '/api/tickets', {
+      method: 'POST',
+      body: JSON.stringify({
+        regionId: region.body.item.id,
+        branchId: branch.body.item.id,
+        categoryId: category.id,
+        equipmentId: equipment.body.item.id,
+        description: 'بعد النسخة',
+        reportedAtLocal: '2026-11-19T07:40',
+        idempotencyKey: 'after-backup',
+      }),
+    });
+    assert.equal((await ctx.store.read()).tickets.length, 2);
+    await ctx.close();
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+    fs.cpSync(backup, ctx.dir, { recursive: true });
+    const restored = createStore(ctx.dir);
+    const data = await restored.read();
+    assert.equal(data.tickets.length, 1);
+    assert.equal(data.tickets[0].id, created.ticket.id);
+    assert.equal(data.tickets[0].attachments.length, 1);
+    const file = path.join(ctx.dir, data.tickets[0].attachments[0].path);
+    assert.equal(Buffer.compare(fs.readFileSync(file), PNG), 0);
+  } finally {
+    if (ctx.server) await ctx.close().catch(() => {});
+  }
+});

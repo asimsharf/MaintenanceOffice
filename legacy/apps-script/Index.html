@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>مكتب الصيانة</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#14283c;font:15px system-ui,sans-serif}header{background:#122c44;color:#fff;padding:24px 5%}h1,h2{margin:0 0 10px}header p{color:#c3d7e2}main{width:min(1480px,94%);margin:20px auto}nav,.filters,.cards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}.cards article{flex:1;min-width:135px}article,section{background:white;border:1px solid #d8e3ea;border-radius:12px;padding:16px;margin-bottom:14px}button,input,select,textarea{font:inherit;border:1px solid #b8cbd8;border-radius:7px;padding:8px;background:white;color:inherit}button{cursor:pointer}button.primary,button[aria-pressed=true]{background:#087d72;color:#fff;border-color:#087d72}strong{display:block;font-size:28px;margin-top:6px}.critical{color:#a92134}.late{color:#8a4f07}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:start;padding:9px;border-bottom:1px solid #e1e8ee;vertical-align:top}th{background:#eff5f8}dialog{width:min(850px,94vw);max-height:90vh;border:1px solid #b8cbd8;border-radius:14px;color:inherit}dialog::backdrop{background:#10203080}.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}label{display:grid;gap:5px}.wide{grid-column:1/-1}#message{color:#98273c}a{color:#08665f}@media print{body{background:white}header,nav,#message,#orders,.print-controls{display:none!important}main{width:100%;margin:0}article,section,tr{break-inside:avoid}table{min-width:0;font-size:11px}}
+</style></head>
+<body><header><h1>مكتب الصيانة</h1><p>لوحة متابعة الطلبات · الرياض</p></header>
+<main><nav><button id="daily" aria-pressed="true">متابعة اليوم</button><button id="all" aria-pressed="false">سجل الطلبات</button><button id="weekly" aria-pressed="false">التقرير الأسبوعي</button><button id="add" class="primary">تسجيل طلب جديد</button><button id="refresh">تحديث</button></nav>
+<p id="message" role="status"></p><p id="demo" hidden>بيانات تجريبية · التعديلات تحفظ في هذا المتصفح.</p>
+<div id="orders"><div id="cards" class="cards"></div><section><div id="filters" class="filters"></div><button id="reset">إلغاء الفلاتر</button> <button id="export">تصدير CSV لبرنامج Excel</button></section>
+<div id="analytics"></div><section><h2 id="listTitle">أولويات اليوم</h2><div class="scroll" id="table"></div></section></div>
+<div id="report" hidden><section class="print-controls"><label>بداية فترة التقرير<input type="date" id="start"></label><label>نهاية فترة التقرير<input type="date" id="end"></label><p><button onclick="print()">طباعة / حفظ PDF</button></p></section><div id="reportBody"></div></div></main>
+<dialog id="editor"><form id="form"><h2 id="formTitle"></h2><p id="formError" role="alert"></p><div class="formgrid" id="formFields"></div><button class="primary" id="save">حفظ</button> <button type="button" id="cancel">إلغاء</button></form></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const statuses = ['جديد','مجدول','قيد التنفيذ','بانتظار إجراء','تم الإنجاز','ملغي'];
+const priorities = ['حرجة','عالية','عادية','مخططة'];
+const fields = [
+ ['date','تاريخ البلاغ','date',true],['region','المنطقة','text',true],['branch','الفرع','text',true],
+ ['brand','العلامة','text'],['equipment','المعدة','text',true],['category','التصنيف','text'],
+ ['asset','رقم المعدة','text'],['reporter','مُرسل الطلب','text'],['description','وصف العطل','textarea',true],
+ ['priority','الأولوية',priorities],['status','الحالة',statuses],['cost','التكلفة (ريال)','number'],
+ ['vendor','جهة الصيانة','text'],['photo','رابط الصورة','url'],['owner','المسؤول','text'],
+ ['next','الإجراء القادم','text'],['due','موعد المتابعة','date'],
+ ['waiting','سبب الانتظار',['','موافقة','قطع غيار','عرض سعر','تأكيد الفرع','أخرى']],['note','ملاحظات المكتب','textarea']
+];
+const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function offset(days){const date=new Date(today+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10)}
+const hosted = typeof google !== 'undefined' && !!google.script?.run;
+const closed = row => statuses.slice(-2).includes(row.status);
+const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const numeric = value => new Intl.NumberFormat('ar-SA').format(value);
+let rows=[], mode='daily', editing=null;
+const sample = [
+ {branch:'الازدهار',equipment:'وحدة تبريد',description:'ارتفاع حرارة الوحدة',priority:'حرجة',status:'مجدول',owner:'فريق التبريد',next:'تأكيد زيارة الفني',due:today},
+ {branch:'الياسمين',equipment:'مكيف',description:'ضعف التبريد',priority:'عالية',status:'بانتظار إجراء',owner:'المشرف',next:'اعتماد عرض السعر',waiting:'موافقة',due:offset(-1),cost:'2400'},
+ {branch:'النرجس',equipment:'مضخة مياه',description:'انخفاض الضغط',priority:'عادية',status:'بانتظار إجراء',owner:'المورد',next:'متابعة وصول القطعة',waiting:'قطع غيار',due:offset(1)},
+ {branch:'الملقا',equipment:'ثلاجة عرض',description:'تسرب مياه',priority:'عادية',status:'تم الإنجاز',closed:offset(-1),cost:'380'}
+].map((row,i)=>({id:'DEMO-'+(101+i),date:offset(-i-2),region:'الرياض',brand:'فرع تجريبي',category:'معدات تشغيل',...row}));
+const dimensions=['region','branch','brand','status','priority','category'];
+function control(key,label,type,required=false){
+ const attrs=' id="f-'+key+'" name="'+key+'"'+(required?' required':'');
+ const input=Array.isArray(type)?'<select'+attrs+'>'+type.map(v=>'<option value="'+esc(v)+'">'+esc(v||'—')+'</option>').join('')+'</select>':
+ type==='textarea'?'<textarea'+attrs+' maxlength="4000"></textarea>':
+ '<input'+attrs+' type="'+type+'" '+(type==='number'?'min="0" step="0.01"':'maxlength="4000"')+'>';
+ return '<label class="'+(type==='textarea'?'wide':'')+'">'+label+input+'</label>';
+}
+$('formFields').innerHTML=fields.map(args=>control(...args)).join('');
+$('filters').innerHTML=dimensions.map(key=>'<label>'+fields.find(f=>f[0]===key)[1]+'<select id="q-'+key+'"></select></label>').join('')+
+ '<label>من تاريخ<input id="from" type="date"></label><label>إلى تاريخ<input id="to" type="date"></label><label>بحث<input id="search" type="search" placeholder="رقم الطلب، الفرع، المعدة"></label>';
+$('start').value=offset(-6);$('end').value=today;
+function filtered(){
+ const query=$('search').value.trim().toLowerCase();
+ return rows.filter(r=>dimensions.every(key=>!$('q-'+key).value||r[key]===$('q-'+key).value)&&
+ (!$('from').value||r.date >= $('from').value)&&(!$('to').value||r.date <= $('to').value)&&
+ (!query||Object.values(r).join(' ').toLowerCase().includes(query)));
+}
+function card(label,count,cls=''){return '<article class="'+cls+'">'+label+'<strong>'+numeric(count)+'</strong></article>'}
+function table(data, columns, edit){
+ if(!data.length)return '<p>لا توجد طلبات في هذه القائمة.</p>';
+ return '<table><thead><tr>'+columns.map(([,label])=>'<th>'+label+'</th>').join('')+(edit?'<th>الإجراء</th>':'')+'</tr></thead><tbody>'+
+ data.map(r=>'<tr>'+columns.map(([key])=>'<td>'+(key==='photo'&&/^https?:\/\//i.test(r.photo||'')?'<a rel="noopener noreferrer" target="_blank" href="'+esc(r.photo)+'">فتح الصورة</a>':esc(r[key]||'—'))+'</td>').join('')+
+ (edit?'<td><button data-id="'+esc(r.id)+'">تعديل</button></td>':'')+'</tr>').join('')+'</tbody></table>';
+}
+const brief=[['id','رقم الطلب'],['branch','الفرع'],['equipment','المعدة'],['priority','الأولوية'],['owner','المسؤول'],['next','الإجراء القادم'],['due','الموعد'],['waiting','سبب الانتظار']];
+function refreshOptions(){
+ dimensions.forEach(key=>{
+  const select=$('q-'+key), old=select.value;
+  const values=[...new Set(rows.map(r=>r[key]).filter(Boolean))].sort();
+  select.innerHTML='<option value="">الكل</option>'+values.map(v=>'<option>'+esc(v)+'</option>').join('');
+  if(values.includes(old))select.value=old;
+ });
+}
+function group(data,key,label){
+ const counts=new Map();
+ data.forEach(r=>{const name=key(r)||'غير محدد';const item=counts.get(name)||{name,total:0,open:0};item.total++;if(!closed(r))item.open++;counts.set(name,item)});
+ return '<section><h2>'+label+'</h2><div class="scroll">'+table([...counts.values()].sort((a,b)=>b.total-a.total),[['name','المجموعة'],['total','الإجمالي'],['open','المفتوح']],false)+'</div></section>';
+}
+function render(){
+ $('orders').hidden=mode==='weekly';$('report').hidden=mode!=='weekly';
+ for(const key of ['daily','all','weekly'])$(key).setAttribute('aria-pressed',String(key===mode));
+ if(mode==='weekly'){report();return}
+ const data=filtered(), open=data.filter(r=>!closed(r));
+ $('cards').innerHTML=card('طلبات مفتوحة',open.length)+card('حرجة',open.filter(r=>r.priority==='حرجة').length,'critical')+
+ card('زيارات اليوم',open.filter(r=>r.status==='مجدول'&&r.due===today).length)+card('متابعات متأخرة',open.filter(r=>r.due&&r.due<today).length,'late');
+ $('listTitle').textContent=mode==='daily'?'أولويات اليوم':'سجل الطلبات';
+ const display=mode==='daily'?open.slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999')):data.slice().sort((a,b)=>b.date.localeCompare(a.date));
+ $('table').innerHTML=table(display,mode==='daily'?brief:[['id','رقم الطلب'],...fields.map(([key,label])=>[key,label]),['closed','تاريخ الإغلاق'],['updated','آخر تعديل']],true);
+ $('analytics').innerHTML=mode==='all'?group(data,r=>r.region,'الطلبات حسب المنطقة')+group(data,r=>r.date.slice(0,7),'الطلبات شهريًا')+
+ group(open,r=>{const d=(Date.parse(today)-Date.parse(r.date))/86400000;return d<7?'أقل من أسبوع':d<30?'٧–٢٩ يومًا':'٣٠ يومًا فأكثر'},'أعمار الطلبات المفتوحة')+
+ group(data,r=>[r.region,r.brand].filter(Boolean).join(' × '),'المنطقة × العلامة'):'';
+}
+function report(){
+ const start=$('start').value,end=$('end').value;
+ if(!start||!end||start>end){$('reportBody').textContent='حدد فترة تقرير صحيحة.';return}
+ const before=rows.filter(r=>r.date<start&&(!r.closed||r.closed>=start));
+ const fresh=rows.filter(r=>r.date>=start&&r.date<=end);
+ const terminal=rows.filter(r=>r.closed&&r.closed>=start&&r.closed<=end);
+ const done=terminal.filter(r=>r.status==='تم الإنجاز');
+ const remaining=rows.filter(r=>r.date<=end&&(!r.closed||r.closed>end));
+ $('reportBody').innerHTML='<section><h2>التقرير الأسبوعي للصيانة</h2><p>'+esc(start)+' إلى '+esc(end)+'</p><div class="cards">'+
+ card('بداية الفترة',before.length)+card('جديد',fresh.length)+card('مغلق',done.length)+card('ملغي',terminal.length-done.length)+card('متبقٍ',remaining.length)+
+ card('تكلفة المسجل من الأعمال المغلقة (ريال)',done.reduce((sum,r)=>sum+(Number(r.cost)||0),0))+'</div></section>'+
+ '<section><h2>المتابعات المتأخرة حاليًا</h2><div class="scroll">'+table(remaining.filter(r=>!closed(r)&&r.due&&r.due<=end&&r.due<today),brief,false)+'</div></section>'+
+ '<section><h2>قرارات مطلوبة</h2><div class="scroll">'+table(remaining.filter(r=>!closed(r)&&r.waiting==='موافقة'),[...brief,['cost','التكلفة (ريال)']],false)+'</div></section>';
+}
+function loaded(data){rows=data;refreshOptions();render();$('message').textContent=''}
+function refresh(){
+ if(hosted){$('message').textContent='جارٍ تحميل الطلبات…';google.script.run.withSuccessHandler(loaded).withFailureHandler(e=>$('message').textContent=e.message).listTickets();return}
+ $('demo').hidden=false;
+ try{loaded(JSON.parse(localStorage.getItem('maintenance-office-demo-v1'))||sample)}catch{loaded(sample)}
+}
+function openEditor(row){
+ editing=row||null;$('formTitle').textContent=row?'تعديل '+row.id:'تسجيل طلب جديد';$('formError').textContent='';
+ const defaults={date:today,region:'الرياض',priority:'عادية',status:'جديد'};
+ fields.forEach(([key])=>$('f-'+key).value=(row||defaults)[key]||'');$('editor').showModal();
+}
+$('form').onsubmit=event=>{
+ event.preventDefault();const input=Object.fromEntries(new FormData(event.currentTarget));
+ if(input.date>today){$('formError').textContent='تاريخ البلاغ يجب ألا يكون في المستقبل.';return}
+ if(editing){input.id=editing.id;input.updated=editing.updated}
+ const done=data=>{$('save').disabled=false;$('editor').close();loaded(data)};
+ const fail=e=>{$('save').disabled=false;$('formError').textContent=e.message};
+ $('save').disabled=true;
+ if(hosted){google.script.run.withSuccessHandler(done).withFailureHandler(fail).saveTicket(input);return}
+ const record={...input,id:input.id||'DEMO-'+Date.now(),updated:new Date().toISOString(),closed:closed(input)?(editing?.status===input.status&&editing.closed||today):''};
+ const data=editing?rows.map(r=>r.id===record.id?record:r):[...rows,record];
+ try{localStorage.setItem('maintenance-office-demo-v1',JSON.stringify(data));done(data)}catch(error){fail(error)}
+};
+$('table').onclick=e=>{const id=e.target.dataset.id;if(id)openEditor(rows.find(r=>r.id===id))};
+$('add').onclick=()=>openEditor();$('cancel').onclick=()=>$('editor').close();$('refresh').onclick=refresh;
+for(const key of ['daily','all','weekly'])$(key).onclick=()=>{mode=key;render()};
+$('filters').oninput=render;$('start').onchange=report;$('end').onchange=report;
+$('reset').onclick=()=>{$('filters').querySelectorAll('input,select').forEach(el=>el.value='');render()};
+$('export').onclick=()=>{
+ const columns=[['id','رقم الطلب'],...fields.map(([key,label])=>[key,label]),['closed','تاريخ الإغلاق'],['updated','آخر تعديل']];
+ const cell=value=>{let s=String(value??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const lines=[columns.map(([,label])=>cell(label)).join(','),...filtered().map(r=>columns.map(([key])=>cell(r[key])).join(','))];
+ const url=URL.createObjectURL(new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const link=document.createElement('a');link.href=url;link.download='maintenance-'+today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+refresh();
+</script></body></html>
